@@ -124,3 +124,39 @@ func TestAtualizarSenhaSMTPErros(t *testing.T) {
 		t.Error("esperava erro para arquivo sem seção smtp")
 	}
 }
+
+func TestSalvarConfigCompletaERecarregar(t *testing.T) {
+	dir := t.TempDir()
+	caminho := filepath.Join(dir, "sub", "config.yaml")
+
+	cfg := PadraoInicial()
+	cfg.PDV.Numero = "05"
+	cfg.PDV.RazaoSocial = "Supermercado Central"
+	cfg.SMTP.Host = "smtp.central.com.br"
+	cfg.SMTP.Usuario = "xml@central.com.br"
+	cfg.SMTP.SenhaCifrada = "dpapi:QUJD"
+	cfg.SMTP.Remetente = "PDV 05 <xml@central.com.br>"
+	cfg.Destinatarios.Contabilidade = []string{"contabil@escritorio.com.br"}
+	cfg.Destinatarios.LojaSuporte = []string{"suporte@central.com.br"}
+
+	if err := Salvar(caminho, cfg); err != nil {
+		t.Fatalf("erro ao salvar config completa: %v", err)
+	}
+
+	recarregada, err := Carregar(caminho)
+	if err != nil {
+		t.Fatalf("erro ao recarregar config salva: %v", err)
+	}
+	if recarregada.PDV.Numero != "05" || recarregada.PDV.RazaoSocial != "Supermercado Central" {
+		t.Errorf("PDV inesperado após recarga: %+v", recarregada.PDV)
+	}
+	if recarregada.SMTP.SenhaCifrada != "dpapi:QUJD" {
+		t.Errorf("SenhaCifrada = %q, esperado dpapi:QUJD", recarregada.SMTP.SenhaCifrada)
+	}
+
+	// Config inválida deve ser rejeitada sem gravar.
+	cfgInvalida := PadraoInicial()
+	if err := Salvar(filepath.Join(dir, "invalida.yaml"), cfgInvalida); err == nil {
+		t.Error("esperava erro ao salvar config incompleta/inválida")
+	}
+}

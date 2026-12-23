@@ -63,6 +63,61 @@ func AtualizarSenhaSMTP(caminho, senhaCifrada string) error {
 	return gravarAtomico(caminho, buf.Bytes())
 }
 
+// PadraoInicial devolve uma estrutura Config preenchida com valores padrão iniciais
+// para pré-popular a tela de configuração quando ainda não existir config.yaml.
+func PadraoInicial() *Config {
+	cfg := padrao()
+	cfg.PDV.PastaXML = `C:\acwpdv\Nfce\Cfe`
+	cfg.Firebird.Host = "localhost"
+	cfg.Firebird.Banco = `C:\AcwPdv\acwcaixa.gdb`
+	cfg.SMTP.Porta = 587
+	cfg.SMTP.TLS = TLSStartTLS
+	cfg.Contingencia.HorarioChecagem = Horario{Hora: 7, Minuto: 0, Definido: true}
+	cfg.Envio.Horario = Horario{Hora: 8, Minuto: 0, Definido: true}
+	cfg.Envio.Assunto = "XMLs NFC-e"
+	return &cfg
+}
+
+// Salvar normaliza, valida e grava uma Config completa em YAML de forma atômica.
+func Salvar(caminho string, cfg *Config) error {
+	caminho = strings.TrimSpace(caminho)
+	if caminho == "" {
+		return errors.New("caminho do arquivo de configuração não informado")
+	}
+	if cfg == nil {
+		return errors.New("configuração não pode ser nula")
+	}
+
+	copia := *cfg
+	copia.normalizar()
+	if err := copia.Validar(); err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
+		return fmt.Errorf("erro ao criar pasta do arquivo de configuração: %w", err)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString("# Configuração do CPEnviaXML (salva pela interface)\n")
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&copia); err != nil {
+		_ = enc.Close()
+		return fmt.Errorf("erro ao serializar configuração YAML: %w", err)
+	}
+	if err := enc.Close(); err != nil {
+		return fmt.Errorf("erro ao finalizar serialização YAML: %w", err)
+	}
+
+	// Revalida a partir dos bytes gerados para garantir ida e volta fiel.
+	if _, err := CarregarBytes(buf.Bytes(), filepath.Dir(caminho)); err != nil {
+		return fmt.Errorf("configuração gerada falhou na revalidação: %w", err)
+	}
+
+	return gravarAtomico(caminho, buf.Bytes())
+}
+
 func encontrarNoMapeamento(mapping *yaml.Node, chave string) *yaml.Node {
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == chave {

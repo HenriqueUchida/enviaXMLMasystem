@@ -8,7 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"acw-agentes/internal/mailer/contingencia"
+	"acw-agentes/internal/mailer/email"
+	"acw-agentes/internal/mailer/scheduler"
+	"acw-agentes/internal/mailer/ui"
+	"acw-agentes/internal/mailer/xmls"
 	"acw-agentes/internal/shared/config"
 	"acw-agentes/internal/shared/secret"
 )
@@ -60,7 +66,6 @@ envio:
 `
 
 func TestRunCLI(t *testing.T) {
-	cfgValida := criarConfigTemporaria(t, configValidaTeste)
 	cfgInvalida := criarConfigTemporaria(t, "pdv:\n  numero: \"\"\n")
 	cfgInexistente := filepath.Join(t.TempDir(), "nao-existe.yaml")
 
@@ -72,18 +77,6 @@ func TestRunCLI(t *testing.T) {
 		stderrContem   string
 	}{
 		{
-			nome:           "sem argumentos inicia modo bandeja",
-			args:           nil,
-			codigoEsperado: exitOK,
-			stdoutContem:   "Modo bandeja ainda não implementado",
-		},
-		{
-			nome:           "modo bandeja com config",
-			args:           []string{"--config", "config.dev.yaml"},
-			codigoEsperado: exitOK,
-			stdoutContem:   `config="config.dev.yaml"`,
-		},
-		{
 			nome:           "ajuda com --help",
 			args:           []string{"--help"},
 			codigoEsperado: exitOK,
@@ -94,18 +87,6 @@ func TestRunCLI(t *testing.T) {
 			args:           []string{"help"},
 			codigoEsperado: exitOK,
 			stdoutContem:   "CPEnviaXML",
-		},
-		{
-			nome:           "subcomando run com config valida",
-			args:           []string{"run", "--config", cfgValida},
-			codigoEsperado: exitOK,
-			stdoutContem:   "Configuração carregada (PDV 01 - Loja Teste Ltda). Rotina 'run' ainda não implementada (uma-vez=false).",
-		},
-		{
-			nome:           "subcomando run --uma-vez com config valida",
-			args:           []string{"run", "--uma-vez", "--config", cfgValida},
-			codigoEsperado: exitOK,
-			stdoutContem:   "Configuração carregada (PDV 01 - Loja Teste Ltda). Rotina 'run' ainda não implementada (uma-vez=true).",
 		},
 		{
 			nome:           "subcomando run com config inexistente",
@@ -176,6 +157,163 @@ func TestRunCLI(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestModoBandejaInicializacaoERecargaConfig(t *testing.T) {
+	cfgPath := criarConfigTemporaria(t, configValidaTeste)
+	var opcoesRecebidas ui.OpcoesApp
+	chamouBandeja := false
+
+	var stdout, stderr bytes.Buffer
+	codigo := runComDeps(
+		[]string{"--config", cfgPath},
+		&stdout,
+		&stderr,
+		depsCLI{
+			criarMailer:  func(config.SMTPConfig) (email.Mailer, error) { return &email.FakeMailer{}, nil },
+			criarChecker: func(config.FirebirdConfig) (contingencia.Checker, error) { return &contingencia.FakeChecker{}, nil },
+			criarColetor: func(*config.Config) (xmls.Coletor, error) { return &xmls.FakeColetor{}, nil },
+			executarBandeja: func(op ui.OpcoesApp) error {
+				chamouBandeja = true
+				opcoesRecebidas = op
+				if op.ObterConfig() == nil {
+					return errors.New("esperava configuração carregada")
+				}
+				// Testa salvar nova configuração pela tela e recarregar o agendador.
+				nova := *op.ObterConfig()
+				nova.PDV.RazaoSocial = "Loja Atualizada Pela Tela"
+				return op.SalvarConfig(&nova)
+			},
+		},
+	)
+
+	if codigo != exitOK || !chamouBandeja {
+		t.Fatalf("modo bandeja falhou: codigo=%d chamou=%t stderr=%q", codigo, chamouBandeja, stderr.String())
+	}
+	if opcoesRecebidas.AbrirConfigInicio {
+		t.Error("não deveria abrir tela de configuração no início quando config é válida")
+	}
+
+	recarregada, err := config.Carregar(cfgPath)
+	if err != nil {
+		t.Fatalf("erro ao recarregar config salva: %v", err)
+	}
+	if recarregada.PDV.RazaoSocial != "Loja Atualizada Pela Tela" {
+		t.Errorf("RazaoSocial = %q, esperado Loja Atualizada Pela Tela", recarregada.PDV.RazaoSocial)
+	}
+}
+
+func TestModoBandejaSemConfigAbreConfigInicio(t *testing.T) {
+	cfgInexistente := filepath.Join(t.TempDir(), "novo-config.yaml")
+	abriuConfig := false
+
+	var stdout, stderr bytes.Buffer
+	codigo := runComDeps(
+		[]string{"--config", cfgInexistente},
+		&stdout,
+		&stderr,
+		depsCLI{
+			executarBandeja: func(op ui.OpcoesApp) error {
+				abriuConfig = op.AbrirConfigInicio
+				return nil
+			},
+		},
+	)
+	if codigo != exitOK || !abriuConfig {
+		t.Fatalf("esperava AbrirConfigInicio=true quando config não existe: codigo=%d abriu=%t", codigo, abriuConfig)
+	}
+}
+
+func TestRunUmaVezExecutaCicloCompleto(t *testing.T) {
+	cfgPath := criarConfigTemporaria(t, configValidaTeste)
+	loc := time.FixedZone("BRT", -3*3600)
+	agora := time.Date(2026, 12, 10, 7, 30, 0, 0, loc)
+
+	fakeChecker := &contingencia.FakeChecker{
+		Cupons: []contingencia.Cupom{
+			{Numero: "123", Data: agora.Add(-time.Hour), Valor: 42.50},
+		},
+	}
+	fakeMailer := &email.FakeMailer{}
+
+	var stdout, stderr bytes.Buffer
+	codigo := runComDeps(
+		[]string{"run", "--uma-vez", "--config", cfgPath},
+		&stdout,
+		&stderr,
+		depsCLI{
+			criarMailer:  func(config.SMTPConfig) (email.Mailer, error) { return fakeMailer, nil },
+			criarChecker: func(config.FirebirdConfig) (contingencia.Checker, error) { return fakeChecker, nil },
+			criarColetor: func(*config.Config) (xmls.Coletor, error) { return &xmls.FakeColetor{}, nil },
+			clock:        &scheduler.FakeClock{Atual: agora},
+		},
+	)
+
+	if codigo != exitOK {
+		t.Fatalf("código = %d, esperado 0 (stdout=%q, stderr=%q)", codigo, stdout.String(), stderr.String())
+	}
+	if len(fakeChecker.Chamadas) != 2 {
+		t.Fatalf("esperava 2 checagens (diária + mensal), obteve %d", len(fakeChecker.Chamadas))
+	}
+	if len(fakeMailer.Enviadas) != 1 {
+		t.Fatalf("esperava 1 alerta enviado (mensal respeita reenviar_a_cada após alerta diário), obteve %d", len(fakeMailer.Enviadas))
+	}
+	if !strings.Contains(stdout.String(), "alerta de contingência pendente enviado") {
+		t.Errorf("log de console esperado não encontrado: %q", stdout.String())
+	}
+
+	pastaDados := filepath.Join(filepath.Dir(cfgPath), "dados")
+	if _, err := os.Stat(filepath.Join(pastaDados, "state.json")); err != nil {
+		t.Errorf("state.json deveria ter sido criado em %s: %v", pastaDados, err)
+	}
+	if _, err := os.Stat(filepath.Join(pastaDados, "logs", "cpenviaxml.log")); err != nil {
+		t.Errorf("arquivo de log deveria ter sido criado em %s: %v", pastaDados, err)
+	}
+}
+
+func TestRunTesteEmail(t *testing.T) {
+	cfgPath := criarConfigTemporaria(t, configValidaTeste)
+
+	t.Run("sucesso", func(t *testing.T) {
+		fake := &email.FakeMailer{}
+		var stdout, stderr bytes.Buffer
+		codigo := runComDeps(
+			[]string{"run", "--uma-vez", "--teste-email", "--config", cfgPath},
+			&stdout,
+			&stderr,
+			depsCLI{
+				criarMailer: func(config.SMTPConfig) (email.Mailer, error) { return fake, nil },
+			},
+		)
+		if codigo != exitOK {
+			t.Fatalf("código = %d, esperado 0 (stderr=%q)", codigo, stderr.String())
+		}
+		if len(fake.Enviadas) != 1 {
+			t.Fatalf("esperava 1 e-mail enviado, obteve %d", len(fake.Enviadas))
+		}
+		if !strings.Contains(fake.Enviadas[0].Assunto, "[TESTE] CPEnviaXML - PDV 01") {
+			t.Errorf("assunto inesperado: %q", fake.Enviadas[0].Assunto)
+		}
+		if !strings.Contains(stdout.String(), "E-mail de teste enviado com sucesso") {
+			t.Errorf("stdout inesperado: %q", stdout.String())
+		}
+	})
+
+	t.Run("erro no envio", func(t *testing.T) {
+		fake := &email.FakeMailer{Err: errors.New("falha smtp")}
+		var stdout, stderr bytes.Buffer
+		codigo := runComDeps(
+			[]string{"run", "--uma-vez", "--teste-email", "--config", cfgPath},
+			&stdout,
+			&stderr,
+			depsCLI{
+				criarMailer: func(config.SMTPConfig) (email.Mailer, error) { return fake, nil },
+			},
+		)
+		if codigo != exitError || !strings.Contains(stderr.String(), "Erro ao enviar e-mail de teste") {
+			t.Fatalf("resultado inesperado: codigo=%d stderr=%q", codigo, stderr.String())
+		}
+	})
 }
 
 func TestSetSenhaSMTPEndToEnd(t *testing.T) {

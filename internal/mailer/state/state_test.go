@@ -35,6 +35,11 @@ func TestStoreSalvarECarregarAtomico(t *testing.T) {
 	est := NovoEstado()
 	est.MarcarChecagemDiaria(t1)
 	est.RegistrarAlertaContingencia(t1)
+	est.IniciarEnvioParcial("202611", 3, 150, filepath.Join(dir, "envios", "202611"), []ParteParcial{
+		{Numero: 1, NomeArquivo: "NFCe_PDV01_202611_parte1de3.zip", QtdXMLs: 50},
+		{Numero: 2, NomeArquivo: "NFCe_PDV01_202611_parte2de3.zip", QtdXMLs: 50},
+		{Numero: 3, NomeArquivo: "NFCe_PDV01_202611_parte3de3.zip", QtdXMLs: 50},
+	}, t1)
 	est.MarcarParteEnviada("202611", 2, 3, 150, filepath.Join(dir, "envios", "202611"), t1)
 	est.MarcarParteEnviada("202611", 1, 3, 150, filepath.Join(dir, "envios", "202611"), t2)
 	est.MarcarParteEnviada("202611", 1, 3, 150, filepath.Join(dir, "envios", "202611"), t2) // duplicata ignorada
@@ -94,6 +99,9 @@ func TestStoreSalvarECarregarAtomico(t *testing.T) {
 	}
 	if !slices.Equal(parcial.PartesEnviadas, []int{1, 2}) {
 		t.Errorf("PartesEnviadas = %v, esperado [1 2]", parcial.PartesEnviadas)
+	}
+	if len(parcial.Partes) != 3 || parcial.Partes[1].NomeArquivo != "NFCe_PDV01_202611_parte2de3.zip" {
+		t.Errorf("Partes persistidas inesperadas: %+v", parcial.Partes)
 	}
 	if !recarregado.ParteJaEnviada("202611", 1) || !recarregado.ParteJaEnviada("202611", 2) || recarregado.ParteJaEnviada("202611", 3) {
 		t.Errorf("estado de ParteJaEnviada incorreto para 202611")

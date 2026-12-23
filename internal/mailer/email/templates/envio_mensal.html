@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Envio de XMLs NFC-e</title>
+</head>
+<body style="font-family: 'Segoe UI', Arial, sans-serif; color: #222; background-color: #f6f7f9; margin: 0; padding: 20px;">
+  <div style="max-width: 640px; margin: 0 auto; background: #ffffff; border: 1px solid #dce1e7; border-radius: 6px; overflow: hidden;">
+    <div style="background-color: #175cd3; color: #ffffff; padding: 16px 24px;">
+      <h2 style="margin: 0; font-size: 18px;">XMLs NFC-e — Período {{.PeriodoFormatado}}</h2>
+      <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.95;">PDV {{.NumeroPDV}} — {{.RazaoSocial}}</p>
+    </div>
+    <div style="padding: 20px 24px;">
+      <p style="margin-top: 0;">
+        Seguem em anexo os arquivos XML de NFC-e referentes ao período <strong>{{.PeriodoFormatado}}</strong>.
+      </p>
+
+      <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
+        <tbody>
+          <tr>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd; background-color: #f9fafb; width: 45%;"><strong>Período</strong></td>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd;">{{.PeriodoFormatado}}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd; background-color: #f9fafb;"><strong>PDV</strong></td>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd;">{{.NumeroPDV}} — {{.RazaoSocial}}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd; background-color: #f9fafb;"><strong>Total de XMLs no envio</strong></td>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd;">{{.TotalXMLs}}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd; background-color: #f9fafb;"><strong>XMLs nesta parte</strong></td>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd;">{{.XMLsNestaParte}}</td>
+          </tr>
+          <tr>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd; background-color: #f9fafb;"><strong>Parte</strong></td>
+            <td style="padding: 8px 10px; border: 1px solid #d0d5dd;">Parte {{.Parte}} de {{.TotalPartes}}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {{if gt .TotalPartes 1}}
+      <p style="font-size: 13px; color: #344054;">
+        Cada parte é um arquivo <code>.zip</code> completo e independente e pode ser aberto separadamente.
+      </p>
+      {{end}}
+
+      <p style="margin-top: 20px; font-size: 12px; color: #667085;">
+        Mensagem automática gerada pelo CPEnviaXML.
+      </p>
+    </div>
+  </div>
+</body>
+</html>

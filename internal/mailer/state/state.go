@@ -41,14 +41,22 @@ type EnvioConcluido struct {
 	Manual       bool      `json:"manual,omitempty"`
 }
 
+// ParteParcial armazena os metadados de cada .zip gerado para permitir retomada sem regerar arquivos.
+type ParteParcial struct {
+	Numero      int    `json:"numero"`
+	NomeArquivo string `json:"nome_arquivo"`
+	QtdXMLs     int    `json:"qtd_xmls"`
+}
+
 // EnvioParcial registra o progresso de envio em partes para retomada em caso de falha.
 type EnvioParcial struct {
-	TotalPartes    int       `json:"total_partes"`
-	TotalXMLs      int       `json:"total_xmls"`
-	PartesEnviadas []int     `json:"partes_enviadas"`
-	PastaPartes    string    `json:"pasta_partes"`
-	IniciadoEm     time.Time `json:"iniciado_em"`
-	AtualizadoEm   time.Time `json:"atualizado_em"`
+	TotalPartes    int            `json:"total_partes"`
+	TotalXMLs      int            `json:"total_xmls"`
+	PartesEnviadas []int          `json:"partes_enviadas"`
+	Partes         []ParteParcial `json:"partes,omitempty"`
+	PastaPartes    string         `json:"pasta_partes"`
+	IniciadoEm     time.Time      `json:"iniciado_em"`
+	AtualizadoEm   time.Time      `json:"atualizado_em"`
 }
 
 // RegistroEmail registra os detalhes do último e-mail enviado para exibição na interface.
@@ -112,6 +120,22 @@ func (e *Estado) ParteJaEnviada(periodo string, parte int) bool {
 		return false
 	}
 	return slices.Contains(parcial.PartesEnviadas, parte)
+}
+
+// IniciarEnvioParcial registra os metadados das partes recém-geradas antes de iniciar o envio.
+func (e *Estado) IniciarEnvioParcial(periodo string, totalPartes, totalXMLs int, pastaPartes string, partes []ParteParcial, agora time.Time) {
+	e.garantirMapas()
+	copiaPartes := make([]ParteParcial, len(partes))
+	copy(copiaPartes, partes)
+	e.EnviosEmAndamento[periodo] = EnvioParcial{
+		TotalPartes:    totalPartes,
+		TotalXMLs:      totalXMLs,
+		PartesEnviadas: nil,
+		Partes:         copiaPartes,
+		PastaPartes:    pastaPartes,
+		IniciadoEm:     agora,
+		AtualizadoEm:   agora,
+	}
 }
 
 // MarcarParteEnviada registra o envio bem-sucedido de uma parte do período para retomada.
