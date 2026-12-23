@@ -1,0 +1,47 @@
+# Arquivo de exemplo de configuração do CPEnviaXML.
+# Copie para config.yaml ao lado do executável CPEnviaXML.exe e ajuste os valores.
+
+pdv:
+  numero: "01"                            # Número do PDV (usado nos nomes dos .zip e assuntos)
+  razao_social: "Minha Loja Ltda"         # Razão social exibida nos e-mails e alertas
+  pasta_xml: C:\acwpdv\Nfce\Cfe           # Pasta raiz com as subpastas mensais AAAAMM
+
+firebird:
+  host: localhost
+  porta: 3050
+  banco: C:\AcwPdv\acwcaixa.gdb
+  charset: WIN1252
+
+smtp:
+  host: smtp.exemplo.com.br
+  porta: 587
+  tls: starttls                           # starttls | ssl | nenhum
+  usuario: envio@exemplo.com.br
+  senha_cifrada: ""                       # Gerada por: CPEnviaXML set-senha smtp
+  remetente: "PDV <envio@exemplo.com.br>"
+
+destinatarios:
+  contabilidade:
+    - contador@escritorio.com.br
+  loja_suporte:
+    - gerente@loja.com.br
+    - suporte@empresa.com.br
+
+contingencia:
+  horario_checagem: "07:00"
+  janela_dias: 30
+
+alerta_contingencia:
+  reenviar_a_cada: 24h
+
+envio:
+  dia_mes: 1                              # Dia do mês (1 a 28) a partir do qual envia o mês anterior
+  horario: "08:00"
+  assunto: "XMLs NFC-e"
+  sufixo_parte: " (parte {n} de {total})"
+  limite_email_mb: 20
+  sem_movimento: avisar                   # avisar | ignorar
+
+servico:
+  intervalo_verificacao: 30m
+  pasta_dados: .\dados                    # state.json, envios\ e logs\
